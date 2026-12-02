@@ -227,31 +227,42 @@ class ServiceAccountDrive:
         try:
             # List files and folders within the current folder
             return_results = []
-            results = (
-                cls.service.files()
-                .list(
-                    corpora="allDrives",
-                    q=f"'{folder_id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false",
-                    fields="files(id, name)",
-                    includeItemsFromAllDrives=True,
-                    supportsAllDrives=True,
+            page_token = None
+            parent_id = folder_id
+            while True:
+                # page through: without it only the first 100 folders come back, and a caller
+                # looking for an existing folder by name creates a duplicate
+                results = (
+                    cls.service.files()
+                    .list(
+                        corpora="allDrives",
+                        q=f"'{parent_id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false",
+                        fields="nextPageToken, files(id, name)",
+                        includeItemsFromAllDrives=True,
+                        supportsAllDrives=True,
+                        pageSize=1000,
+                        pageToken=page_token,
+                    )
+                    .execute()
                 )
-                .execute()
-            )
 
-            # Process each folder
-            for folder in results.get("files", []):
-                folder_name = folder["name"]
-                folder_id = folder["id"]
-                return_results.append({
-                    "name": folder_name,
-                    "id": folder_id,
-                })
-                # Print or process permissions for the folder
-                print(f"Folder: {folder_name}, ID: {folder_id}")
-                if recursive:
-                    # Recursively list folders within this folder
-                    cls.list_folders_in_folder(folder_id)
+                # Process each folder
+                for folder in results.get("files", []):
+                    folder_name = folder["name"]
+                    folder_id = folder["id"]
+                    return_results.append({
+                        "name": folder_name,
+                        "id": folder_id,
+                    })
+                    # Print or process permissions for the folder
+                    print(f"Folder: {folder_name}, ID: {folder_id}")
+                    if recursive:
+                        # Recursively list folders within this folder
+                        cls.list_folders_in_folder(folder_id)
+
+                page_token = results.get("nextPageToken")
+                if not page_token:
+                    break
 
         except Exception as e:
             print("An error occurred:", e)
